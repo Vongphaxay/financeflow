@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>FinanceFlow — ລະບົບການເງິນສ່ວນຕົວ</title>
+<!-- ✅ FIX 1: display=swap ປ້ອງກັນ font block Safari -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet"></noscript>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1e2d45;
+    --accent: #00d4aa;
+    --accent2: #6366f1;
+    --income: #22c55e;
+    --expense: #f43f5e;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --card-bg: #131d30;
+    --warn: #f59e0b;
+    /* ✅ FIX: fallback fonts ສຳລັບ iOS -->  */
+    --font-lao: 'Noto Sans Lao', 'Phetsarath OT', sans-serif;
+    --font-mono: 'IBM Plex Mono', 'Courier New', monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: var(--font-lao);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    min-height: -webkit-fill-available; /* ✅ FIX: iOS Safari viewport */
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%; /* ✅ FIX: iOS auto-zoom text */
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,170,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,170,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .header {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,14,26,0.92);
+    -webkit-backdrop-filter: blur(16px); /* ✅ FIX: Safari prefix */
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 1.25rem;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px;
+  }
+  .logo { font-family: var(--font-mono); font-weight: 600; font-size: 1.1rem; color: var(--accent); }
+  .logo span { color: var(--text); }
+  .sheet-status {
+    display: flex; align-items: center; gap: 5px;
+    font-size: 0.72rem; color: var(--muted);
+    font-family: var(--font-mono);
+    cursor: pointer;
+  }
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted); flex-shrink: 0;
+    transition: background 0.3s;
+  }
+  .status-dot.connected { background: var(--income); box-shadow: 0 0 6px var(--income); }
+  .status-dot.error { background: var(--expense); }
+  .status-dot.syncing { background: var(--warn); animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .nav-tabs {
+    display: flex; gap: 2px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 3px;
+    margin: 1rem 1.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch; /* ✅ FIX: iOS smooth scroll */
+  }
+  .nav-tabs::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    flex: 1; min-width: 72px;
+    padding: 7px 10px;
+    border: none; background: transparent;
+    color: var(--muted);
+    font-family: var(--font-lao);
+    font-size: 0.78rem; font-weight: 500;
+    border-radius: 9px; cursor: pointer;
+    transition: all 0.2s; white-space: nowrap;
+    -webkit-tap-highlight-color: transparent; /* ✅ FIX: iOS tap flash */
+  }
+  .tab-btn.active { background: var(--accent); color: #0a0e1a; font-weight: 700; }
+  .page { display: none; padding: 0 1.25rem 6rem; position: relative; z-index: 1; }
+  .page.active { display: block; }
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .card-title {
+    font-size: 0.72rem; text-transform: uppercase;
+    letter-spacing: 1.5px; color: var(--muted);
+    margin-bottom: 0.75rem;
+    font-family: var(--font-mono);
+  }
+  .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem; }
+  .summary-card {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 16px; padding: 1rem;
+    position: relative; overflow: hidden;
+  }
+  .summary-card.balance { grid-column: 1/-1; background: linear-gradient(135deg, #0d2a22, #0d1f3a); border-color: var(--accent); }
+  .summary-card::after { content:''; position:absolute; top:-20px; right:-20px; width:80px; height:80px; border-radius:50%; opacity:0.08; }
+  .summary-card.balance::after { background: var(--accent); }
+  .summary-card.income-card::after { background: var(--income); }
+  .summary-card.expense-card::after { background: var(--expense); }
+  .sum-label { font-size: 0.72rem; color: var(--muted); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 1px; }
+  .sum-value { font-family: var(--font-mono); font-size: 1.3rem; font-weight: 600; margin-top: 0.3rem; }
+  .balance .sum-value { color: var(--accent); font-size: 1.6rem; }
+  .income-card .sum-value { color: var(--income); }
+  .expense-card .sum-value { color: var(--expense); }
+  .sum-icon { font-size: 1.4rem; margin-bottom: 0.35rem; }
+  .form-row { margin-bottom: 0.85rem; }
+  label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 0.35rem; }
+  input, select, textarea {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.7rem 0.9rem;
+    color: var(--text);
+    font-family: var(--font-lao);
+    font-size: 0.95rem; /* ✅ FIX: >=16px ປ້ອງກັນ iOS zoom */
+    outline: none;
+    transition: border-color 0.2s;
+    -webkit-appearance: none; /* ✅ FIX: Safari default styles */
+    appearance: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  select option { background: var(--surface2); }
+  .type-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .type-btn {
+    padding: 0.65rem; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--muted);
+    font-family: var(--font-lao);
+    font-size: 0.9rem; cursor: pointer; transition: all 0.2s; font-weight: 500;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .type-btn.income.active { background: rgba(34,197,94,0.15); border-color: var(--income); color: var(--income); }
+  .type-btn.expense.active { background: rgba(244,63,94,0.15); border-color: var(--expense); color: var(--expense); }
+  .btn-primary {
+    width: 100%; padding: 0.85rem;
+    background: var(--accent); border: none; border-radius: 12px;
+    color: #0a0e1a;
+    font-family: var(--font-lao);
+    font-size: 1rem; font-weight: 700;
+    cursor: pointer; transition: all 0.2s; margin-top: 0.5rem;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn-primary:active { transform: scale(0.98); opacity: 0.9; }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(0,0,0,0.3);
+    border-top-color: #0a0e1a;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .tx-item {
+    display: flex; align-items: center; gap: 0.85rem;
+    padding: 0.85rem;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 12px; margin-bottom: 0.6rem;
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+  .tx-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; flex-shrink:0; }
+  .tx-icon.income { background: rgba(34,197,94,0.15); }
+  .tx-icon.expense { background: rgba(244,63,94,0.15); }
+  .tx-info { flex:1; min-width:0; }
+  .tx-name { font-size:0.93rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tx-meta { font-size:0.73rem; color:var(--muted); margin-top:2px; }
+  .tx-synced { font-size:0.65rem; color:var(--income); margin-top:1px; }
+  .tx-notsynced { font-size:0.65rem; color:var(--warn); margin-top:1px; }
+  .tx-amount { font-family:var(--font-mono); font-weight:600; font-size:0.93rem; flex-shrink:0; }
+  .tx-amount.income { color:var(--income); }
+  .tx-amount.expense { color:var(--expense); }
+  .tx-del { background:none; border:none; color:var(--muted); cursor:pointer; font-size:1rem; padding:4px; border-radius:6px; transition:color 0.2s; flex-shrink:0; -webkit-tap-highlight-color:transparent; }
+  .tx-del:hover { color:var(--expense); }
+  .filter-row { display:flex; gap:0.5rem; margin-bottom:1rem; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+  .filter-row::-webkit-scrollbar { display:none; }
+  .filter-chip {
+    padding:6px 14px; border-radius:20px;
+    border:1px solid var(--border); background:var(--surface2);
+    color:var(--muted); font-size:0.8rem;
+    cursor:pointer; white-space:nowrap; transition:all 0.2s;
+    font-family:var(--font-lao);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .filter-chip.active { background:var(--accent); border-color:var(--accent); color:#0a0e1a; font-weight:700; }
+  .chart-container { position:relative; height:220px; margin-top:0.75rem; }
+  .budget-item { margin-bottom:1rem; }
+  .budget-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem; }
+  .budget-name { font-size:0.9rem; font-weight:600; }
+  .budget-amounts { font-family:var(--font-mono); font-size:0.78rem; color:var(--muted); }
+  .progress-bar { height:8px; background:var(--surface2); border-radius:4px; overflow:hidden; }
+  .progress-fill { height:100%; border-radius:4px; transition:width 0.5s ease; }
+  .progress-fill.ok { background:var(--accent); }
+  .progress-fill.warn { background:var(--warn); }
+  .progress-fill.over { background:var(--expense); }
+  .budget-pct { font-size:0.72rem; color:var(--muted); margin-top:3px; text-align:right; }
+  .budget-add-btn {
+    display:flex; align-items:center; gap:0.5rem;
+    padding:0.7rem 1rem;
+    background:var(--surface2); border:1px dashed var(--border);
+    border-radius:12px; color:var(--muted);
+    cursor:pointer; font-family:var(--font-lao);
+    font-size:0.9rem; width:100%; margin-top:0.5rem; transition:all 0.2s;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .budget-add-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .goal-card {
+    background:linear-gradient(135deg,#0d1a2f,#0d2a22);
+    border:1px solid rgba(0,212,170,0.2);
+    border-radius:16px; padding:1.25rem; margin-bottom:0.75rem;
+  }
+  .goal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem; }
+  .goal-name { font-weight:700; font-size:1rem; }
+  .goal-del { background:none; border:none; color:var(--muted); cursor:pointer; }
+  .goal-current { font-family:var(--font-mono); font-size:1.2rem; font-weight:700; color:var(--accent); }
+  .goal-target { display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.82rem; color:var(--muted); margin-bottom:0.5rem; }
+  .search-wrap { position:relative; margin-bottom:1rem; }
+  .search-wrap input { padding-left:2.4rem; }
+  .search-icon { position:absolute; left:0.8rem; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
+  /* ✅ FIX: Modal ໃຊ້ position:fixed ຮ່ວມກັບ -webkit-overflow-scrolling */
+  .modal-overlay {
+    display:none; position:fixed; inset:0; z-index:200;
+    background:rgba(0,0,0,0.75);
+    -webkit-backdrop-filter:blur(4px);
+    backdrop-filter:blur(4px);
+    align-items:flex-end; justify-content:center;
+  }
+  .modal-overlay.open { display:flex; }
+  .modal {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:20px 20px 0 0; padding:1.5rem 1.25rem 2.5rem;
+    width:100%; max-width:520px; animation:slideUp 0.3s ease;
+    /* ✅ FIX: iOS safe area */
+    padding-bottom: calc(2.5rem + env(safe-area-inset-bottom));
+  }
+  @keyframes slideUp { from{transform:translateY(100%)} to{transform:translateY(0)} }
+  .modal-handle { width:40px; height:4px; background:var(--border); border-radius:2px; margin:0 auto 1.25rem; }
+  .modal-title { font-size:1.1rem; font-weight:700; margin-bottom:1.25rem; color:var(--accent); }
+  .stat-row { display:flex; justify-content:space-between; align-items:center; padding:0.7rem 0; border-bottom:1px solid var(--border); }
+  .stat-row:last-child { border-bottom:none; }
+  .stat-label { font-size:0.9rem; color:var(--muted); }
+  .stat-val { font-family:var(--font-mono); font-weight:600; font-size:0.9rem; }
+  .month-sel { display:flex; align-items:center; gap:0.75rem; margin-bottom:1rem; }
+  .month-btn { background:var(--surface2); border:1px solid var(--border); color:var(--text); border-radius:8px; width:34px; height:34px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:1rem; transition:all 0.2s; -webkit-tap-highlight-color:transparent; }
+  .month-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .month-label { font-family:var(--font-mono); font-size:0.88rem; color:var(--text); flex:1; text-align:center; }
+  .toast { position:fixed; bottom:5.5rem; left:50%; transform:translateX(-50%); padding:0.65rem 1.4rem; border-radius:30px; font-weight:700; font-size:0.88rem; z-index:999; opacity:0; transition:opacity 0.3s; pointer-events:none; white-space:nowrap; }
+  .toast.show { opacity:1; }
+  .toast.success { background:var(--accent); color:#0a0e1a; }
+  .toast.error-t { background:var(--expense); color:#fff; }
+  .toast.warn-t { background:var(--warn); color:#0a0e1a; }
+  .section-title { font-size:0.72rem; text-transform:uppercase; letter-spacing:2px; color:var(--muted); font-family:var(--font-mono); margin:1.25rem 0 0.6rem; }
+  .empty { text-align:center; padding:2.5rem 1rem; color:var(--muted); }
+  .empty-icon { font-size:3rem; margin-bottom:0.75rem; }
+  .empty p { font-size:0.9rem; }
+  .sheet-url-row { display:flex; gap:8px; }
+  .sheet-url-row input { flex:1; }
+  .btn-save-sheet {
+    padding:0 1rem; background:var(--accent); border:none; border-radius:10px;
+    color:#0a0e1a; font-weight:700; font-size:0.85rem; cursor:pointer; white-space:nowrap;
+    font-family:var(--font-lao);
+  }
+  .sync-banner {
+    background: rgba(244,63,94,0.1); border: 1px solid rgba(244,63,94,0.3);
+    border-radius:10px; padding:0.65rem 1rem;
+    align-items:center; gap:8px;
+    margin-bottom:0.75rem; font-size:0.82rem; color:var(--expense);
+    display:none;
+  }
+  .sync-banner.show { display:flex; }
+  .btn-retry { background:none; border:1px solid var(--expense); color:var(--expense); padding:3px 10px; border-radius:6px; cursor:pointer; font-size:0.78rem; margin-left:auto; font-family:var(--font-lao); }
+  .fix-box {
+    background: linear-gradient(135deg, rgba(0,212,170,0.08), rgba(99,102,241,0.08));
+    border: 1px solid rgba(0,212,170,0.3);
+    border-radius: 14px;
+    padding: 1rem 1.1rem;
+    margin-bottom: 1rem;
+    font-size: 0.84rem;
+    line-height: 1.75;
+    color: var(--text);
+  }
+  .fix-box .fix-title {
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 0.88rem;
+    margin-bottom: 0.5rem;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .fix-step { display: flex; gap: 10px; margin-bottom: 0.5rem; align-items: flex-start; }
+  .fix-num {
+    background: var(--accent); color: #0a0e1a;
+    font-weight: 700; font-family: var(--font-mono);
+    font-size: 0.72rem; border-radius: 50%;
+    width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-top: 1px;
+  }
+  .warn-box {
+    background: rgba(245,158,11,0.1);
+    border: 1px solid rgba(245,158,11,0.35);
+    border-radius:10px; padding:0.75rem 1rem;
+    font-size:0.82rem; color:var(--warn); margin-bottom:1rem;
+    line-height:1.6;
+  }
+  .code-block {
+    background:#060a14; border:1px solid var(--border);
+    border-radius:10px; padding:1rem;
+    font-family:var(--font-mono);
+    font-size:0.7rem; color:#94a3b8;
+    line-height:1.6; overflow-x:auto; white-space:pre;
+    max-height: 320px; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* ✅ FIX: iOS safe area bottom padding */
+  .page { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">Finance<span>Flow</span> <span style="font-size:0.7rem;color:var(--muted)">ລາວ</span></div>
+  <div class="sheet-status" onclick="switchTab('settings',null)" title="ການຕັ້ງຄ່າ Google Sheet">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">ບໍ່ໄດ້ເຊື່ອມຕໍ່</span>
+  </div>
+</div>
+
+<div class="nav-tabs">
+  <button class="tab-btn active" onclick="switchTab('dashboard',this)">📊 ພາບລວມ</button>
+  <button class="tab-btn" onclick="switchTab('add',this)">➕ ບັນທຶກ</button>
+  <button class="tab-btn" onclick="switchTab('history',this)">📋 ປະຫວັດ</button>
+  <button class="tab-btn" onclick="switchTab('budget',this)">🎯 ງົບ</button>
+  <button class="tab-btn" onclick="switchTab('goals',this)">💰 ເປົ້າໝາຍ</button>
+  <button class="tab-btn" onclick="switchTab('report',this)">📈 ລາຍງານ</button>
+  <button class="tab-btn" onclick="switchTab('settings',this)">⚙️ ຕັ້ງຄ່າ</button>
+</div>
+
+<!-- DASHBOARD -->
+<div class="page active" id="page-dashboard">
+  <div class="month-sel">
+    <button class="month-btn" onclick="changeMonth(-1)">‹</button>
+    <div class="month-label" id="monthLabel">—</div>
+    <button class="month-btn" onclick="changeMonth(1)">›</button>
+  </div>
+  <div class="summary-grid">
+    <div class="summary-card balance">
+      <div class="sum-label">💳 ເງິນຄົງເຫຼືອ</div>
+      <div class="sum-value" id="sumBalance">₭0</div>
+    </div>
+    <div class="summary-card income-card">
+      <div class="sum-icon">📥</div>
+      <div class="sum-label">ລາຍຮັບ</div>
+      <div class="sum-value" id="sumIncome">₭0</div>
+    </div>
+    <div class="summary-card expense-card">
+      <div class="sum-icon">📤</div>
+      <div class="sum-label">ລາຍຈ່າຍ</div>
+      <div class="sum-value" id="sumExpense">₭0</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">ລາຍຮັບ vs ລາຍຈ່າຍ (7 ວັນຫຼ້າສຸດ)</div>
+    <div class="chart-container"><canvas id="barChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">ສັດສ່ວນລາຍຈ່າຍຕາມໝວດໝູ່</div>
+    <div class="chart-container"><canvas id="pieChart"></canvas></div>
+  </div>
+  <div class="section-title">ລາຍການຫຼ້າສຸດ</div>
+  <div id="recentList"></div>
+</div>
+
+<!-- ADD -->
+<div class="page" id="page-add">
+  <div class="sync-banner" id="syncBanner">
+    ⚠️ ສົ່ງຂໍ້ມູນໄປ Google Sheet ບໍ່ສຳເລັດ
+    <button class="btn-retry" onclick="retrySyncPending()">ລອງໃໝ່</button>
+  </div>
+  <div class="card">
+    <div class="card-title">ບັນທຶກລາຍຮັບ / ລາຍຈ່າຍ</div>
+    <div class="form-row">
+      <label>ປະເພດ</label>
+      <div class="type-toggle">
+        <button class="type-btn income active" onclick="setType('income')">📥 ລາຍຮັບ</button>
+        <button class="type-btn expense" onclick="setType('expense')">📤 ລາຍຈ່າຍ</button>
+      </div>
+    </div>
+    <div class="form-row">
+      <label>ຈຳນວນເງິນ (₭)</label>
+      <input type="text" id="txAmount" placeholder="0" inputmode="numeric" oninput="formatAmountInput(this)" style="font-family:var(--font-mono);letter-spacing:0.5px">
+    </div>
+    <div class="form-row">
+      <label>ລາຍລະອຽດ</label>
+      <input type="text" id="txDesc" placeholder="ເຊັ່ນ: ຄ່າອາຫານ, ເງິນເດືອນ...">
+    </div>
+    <div class="form-row">
+      <label>ໝວດໝູ່</label>
+      <select id="txCategory">
+        <option value="">-- ເລືອກໝວດໝູ່ --</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>ວັນທີ</label>
+      <input type="date" id="txDate">
+    </div>
+    <div class="form-row">
+      <label>ໝາຍເຫດ (ບໍ່ບັງຄັບ)</label>
+      <input type="text" id="txNote" placeholder="ລາຍລະອຽດເພີ່ມເຕີມ...">
+    </div>
+    <button class="btn-primary" id="saveBtn" onclick="addTransaction()">
+      <div class="spinner" id="saveSpinner"></div>
+      <span id="saveBtnText">✅ ບັນທຶກລາຍການ</span>
+    </button>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div class="page" id="page-history">
+  <div class="search-wrap">
+    <span class="search-icon">🔍</span>
+    <input type="text" id="searchInput" placeholder="ຄົ້ນຫາລາຍການ..." oninput="renderHistory()">
+  </div>
+  <div class="filter-row">
+    <button class="filter-chip active" onclick="setFilter('all',this)">ທັງໝົດ</button>
+    <button class="filter-chip" onclick="setFilter('income',this)">ລາຍຮັບ</button>
+    <button class="filter-chip" onclick="setFilter('expense',this)">ລາຍຈ່າຍ</button>
+    <button class="filter-chip" onclick="setFilter('pending',this)">⏳ ຍັງບໍ່ sync</button>
+  </div>
+  <div id="historyList"></div>
+</div>
+
+<!-- BUDGET -->
+<div class="page" id="page-budget">
+  <div class="card">
+    <div class="card-title">ງົບປະມານປະຈຳເດືອນ</div>
+    <div id="budgetList"></div>
+    <button class="budget-add-btn" onclick="openBudgetModal()">+ ເພີ່ມງົບປະມານໝວດໝູ່</button>
+  </div>
+  <div class="card">
+    <div class="card-title">ສະຫຼຸບງົບ</div>
+    <div class="stat-row"><span class="stat-label">ງົບທີ່ຕັ້ງໄວ້ລວມ</span><span class="stat-val" id="budgetTotal">₭0</span></div>
+    <div class="stat-row"><span class="stat-label">ໃຊ້ຈ່າຍໄປແລ້ວ</span><span class="stat-val" id="budgetUsed" style="color:var(--expense)">₭0</span></div>
+    <div class="stat-row"><span class="stat-label">ຄົງເຫຼືອໃນງົບ</span><span class="stat-val" id="budgetLeft" style="color:var(--accent)">₭0</span></div>
+  </div>
+</div>
+
+<!-- GOALS -->
+<div class="page" id="page-goals">
+  <div id="goalList"></div>
+  <div class="card">
+    <div class="card-title">ເພີ່ມເປົ້າໝາຍການອອມ</div>
+    <div class="form-row"><label>ຊື່ເປົ້າໝາຍ</label><input type="text" id="goalName" placeholder="ເຊັ່ນ: ຊື້ລົດ, ທ່ອງທ່ຽວ..."></div>
+    <div class="form-row"><label>ເງິນເປົ້າໝາຍ (₭)</label><input type="number" id="goalTarget" placeholder="0" inputmode="numeric"></div>
+    <div class="form-row"><label>ອອມປັດຈຸບັນ (₭)</label><input type="number" id="goalCurrent" placeholder="0" inputmode="numeric"></div>
+    <button class="btn-primary" onclick="addGoal()">💰 ເພີ່ມເປົ້າໝາຍ</button>
+  </div>
+</div>
+
+<!-- REPORT -->
+<div class="page" id="page-report">
+  <div class="card"><div class="card-title">ສະຫຼຸບເດືອນປັດຈຸບັນ</div><div id="reportStats"></div></div>
+  <div class="card"><div class="card-title">ລາຍຈ່າຍຕາມໝວດໝູ່</div><div id="reportByCategory"></div></div>
+  <div class="card">
+    <div class="card-title">ແນວໂນ້ມລາຍເດືອນ (6 ເດືອນ)</div>
+    <div class="chart-container"><canvas id="trendChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">ສົ່ງອອກຂໍ້ມູນ</div>
+    <button class="btn-primary" onclick="exportCSV()" style="background:var(--accent2);color:#fff">📥 ດາວໂຫລດ CSV</button>
+    <button class="btn-primary" onclick="syncAllToSheet()" style="background:rgba(0,212,170,0.1);color:var(--accent);border:1px solid var(--accent);margin-top:0.5rem">☁️ Sync ທັງໝົດໄປ Google Sheet</button>
+    <button class="btn-primary" onclick="clearAll()" style="background:rgba(244,63,94,0.1);color:var(--expense);border:1px solid var(--expense);margin-top:0.5rem">🗑️ ລ້າງຂໍ້ມູນທັງໝົດ</button>
+  </div>
+</div>
+
+<!-- SETTINGS -->
+<div class="page" id="page-settings">
+  <div class="warn-box">
+    ⚠️ <b>ເປັນຫຍັງຂໍ້ມູນບໍ່ເຂົ້າ Google Sheet?</b><br>
+    ສາເຫດ: Browser ບໍ່ອະນຸຍາດໃຫ້ Web App ສົ່ງ POST ຕົງໄປ Google Script (ບັນຫາ CORS).
+    ວິທີແກ້: ໃຊ້ <b>Form Submit URL</b> ຈາກ Google Form ແທນ — ມັນ bypass CORS ໄດ້ 100%.
+  </div>
+
+  <div class="card">
+    <div class="card-title">✅ ວິທີທີ 1: ໃຊ້ Google Form (ງ່າຍທີ່ສຸດ)</div>
+    <div class="fix-box">
+      <div class="fix-title">📋 ຂັ້ນຕອນ</div>
+      <div class="fix-step"><div class="fix-num">1</div><div>ໄປທີ່ <b>forms.google.com</b> → ສ້າງ Form ໃໝ່</div></div>
+      <div class="fix-step"><div class="fix-num">2</div><div>ເພີ່ມ 6 ຄຳຖາມ <b>Short answer</b>: <code style="color:var(--accent)">date, type, desc, cat, amount, note</code></div></div>
+      <div class="fix-step"><div class="fix-num">3</div><div>⋮ → <b>Get pre-filled link</b> → Copy → ເບິ່ງ entry IDs</div></div>
+      <div class="fix-step"><div class="fix-num">4</div><div>Form → Responses → 🔗 Link to Sheets</div></div>
+      <div class="fix-step"><div class="fix-num">5</div><div>ຕື່ມ URL + Entry IDs ຂ້າງລຸ່ມ</div></div>
+    </div>
+    <div class="form-row">
+      <label>Google Form URL</label>
+      <input type="url" id="formBaseUrl" placeholder="https://docs.google.com/forms/d/e/XXXX/formResponse">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem">
+      <div class="form-row"><label>Entry: ວັນທີ</label><input type="text" id="entryDate" placeholder="entry.1234567890"></div>
+      <div class="form-row"><label>Entry: ປະເພດ</label><input type="text" id="entryType" placeholder="entry.1234567890"></div>
+      <div class="form-row"><label>Entry: ລາຍລະອຽດ</label><input type="text" id="entryDesc" placeholder="entry.1234567890"></div>
+      <div class="form-row"><label>Entry: ໝວດໝູ່</label><input type="text" id="entryCat" placeholder="entry.1234567890"></div>
+      <div class="form-row"><label>Entry: ຈຳນວນ</label><input type="text" id="entryAmount" placeholder="entry.1234567890"></div>
+      <div class="form-row"><label>Entry: ໝາຍເຫດ</label><input type="text" id="entryNote" placeholder="entry.1234567890"></div>
+    </div>
+    <button class="btn-primary" onclick="saveFormConfig()">💾 ບັນທຶກການຕັ້ງຄ່າ</button>
+    <button class="btn-primary" onclick="testFormConnection()" style="background:var(--surface2);color:var(--accent);border:1px solid var(--accent);margin-top:0.5rem">🔌 ທົດສອບ</button>
+    <div id="formTestResult" style="margin-top:0.5rem;font-size:0.82rem;text-align:center;color:var(--muted)"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🔧 ວິທີທີ 2: Apps Script</div>
+    <div class="fix-box">
+      <div class="fix-title">📋 ຂັ້ນຕອນ</div>
+      <div class="fix-step"><div class="fix-num">1</div><div>Google Sheet → Extensions → Apps Script</div></div>
+      <div class="fix-step"><div class="fix-num">2</div><div>ລົບໂຄ້ດເກົ່າ → ວາງໂຄ້ດຂ້າງລຸ່ມ</div></div>
+      <div class="fix-step"><div class="fix-num">3</div><div>Deploy → New Deployment → Web App → Anyone</div></div>
+      <div class="fix-step"><div class="fix-num">4</div><div>Copy URL → ວາງໃສ່ field ຂ້າງລຸ່ມ</div></div>
+    </div>
+    <div class="code-block" id="scriptCode2"></div>
+    <button class="btn-primary" onclick="copyScript2()" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);margin-top:0.5rem">📋 ຄັດລອກໂຄ້ດ</button>
+    <div class="form-row" style="margin-top:1rem">
+      <label>Apps Script URL</label>
+      <div class="sheet-url-row">
+        <input type="url" id="sheetUrl" placeholder="https://script.google.com/macros/s/...">
+        <button class="btn-save-sheet" onclick="saveSheetUrl()">ບັນທຶກ</button>
+      </div>
+    </div>
+    <button class="btn-primary" onclick="testConnection()" style="background:var(--surface2);color:var(--accent);border:1px solid var(--accent);margin-top:0.5rem">🔌 ທົດສອບ</button>
+    <div id="connectionStatus" style="margin-top:0.75rem;font-size:0.85rem;text-align:center;color:var(--muted)"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📊 ສະຖານະ Sync</div>
+    <div class="stat-row"><span class="stat-label">ລາຍການທັງໝົດ</span><span class="stat-val" id="statTotal">0</span></div>
+    <div class="stat-row"><span class="stat-label">Sync ແລ້ວ ☁️</span><span class="stat-val" style="color:var(--income)" id="statSynced">0</span></div>
+    <div class="stat-row"><span class="stat-label">ຍັງບໍ່ Sync ⏳</span><span class="stat-val" style="color:var(--warn)" id="statPending">0</span></div>
+  </div>
+</div>
+
+<!-- BUDGET MODAL -->
+<div class="modal-overlay" id="budgetModal" onclick="closeBudgetModal(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">🎯 ຕັ້ງງົບປະມານ</div>
+    <div class="form-row"><label>ໝວດໝູ່ລາຍຈ່າຍ</label><select id="budgetCategory"></select></div>
+    <div class="form-row"><label>ງົບປະມານ (₭)</label><input type="number" id="budgetAmount" placeholder="0" inputmode="numeric"></div>
+    <button class="btn-primary" onclick="saveBudget()">ບັນທຶກງົບ</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// ✅ FIX 1: SAFE STORAGE — ປ້ອງກັນ Safari crash
+// ============================================================
+const safeStorage = (() => {
+  try {
+    const testKey = '__ff_test__';
+    localStorage.setItem(testKey, '1');
+    localStorage.removeItem(testKey);
+    return {
+      get: (k, d) => { try { const v = localStorage.getItem(k); return v !== null ? JSON.parse(v) : d; } catch { return d; } },
+      set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) { console.warn('Storage write fail:', e); } },
+      getRaw: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+      setRaw: (k, v) => { try { localStorage.setItem(k, v); } catch(e) { console.warn('Storage write fail:', e); } }
+    };
+  } catch {
+    // ✅ Fallback: in-memory (Safari Private Mode, iOS restrictions)
+    console.warn('localStorage unavailable — using memory storage');
+    const mem = {};
+    return {
+      get: (k, d) => { try { return k in mem ? JSON.parse(mem[k]) : d; } catch { return d; } },
+      set: (k, v) => { mem[k] = JSON.stringify(v); },
+      getRaw: (k) => mem[k] || '',
+      setRaw: (k, v) => { mem[k] = v; }
+    };
+  }
+})();
+
+// ===== CONSTANTS =====
+const CATS_INCOME = ['ເງິນເດືອນ','ທຸລະກິດ','ລົງທຶນ','ໂບນັດ','ຂາຍເຄື່ອງ','ອື່ນໆ'];
+const CATS_EXPENSE = ['ອາຫານ','ເດີນທາງ','ທີ່ພັກ','ສຸຂະພາບ','ບັນເທີງ','ຊ໋ອບປິ້ງ','ການສຶກສາ','ເຄື່ອງດື່ມ','ອື່ນໆ'];
+const EMOJI = {
+  'ເງິນເດືອນ':'💼','ທຸລະກິດ':'🏢','ລົງທຶນ':'📈','ໂບນັດ':'🎉','ຂາຍເຄື່ອງ':'🛒',
+  'ອາຫານ':'🍜','ເດີນທາງ':'🚗','ທີ່ພັກ':'🏠','ສຸຂະພາບ':'💊','ບັນເທີງ':'🎮',
+  'ຊ໋ອບປິ້ງ':'🛍️','ການສຶກສາ':'📚','ເຄື່ອງດື່ມ':'⚡','ອື່ນໆ':'📌'
+};
+const LAO_MONTHS = ['ມັງກອນ','ກຸມພາ','ມີນາ','ເມສາ','ພຶດສະພາ','ມິຖຸນາ','ກໍລະກົດ','ສິງຫາ','ກັນຍາ','ຕຸລາ','ພະຈິກ','ທັນວາ'];
+
+const APPS_SCRIPT_CODE_FIXED = `// FinanceFlow — Apps Script (CORS Fixed)
+function doPost(e) {
+  var output = ContentService.createTextOutput();
+  output.setMimeType(ContentService.MimeType.JSON);
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    var data = JSON.parse(e.postData.contents);
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(['ວັນທີ','ປະເພດ','ລາຍລະອຽດ','ໝວດໝູ່','ຈຳນວນ (₭)','ໝາຍເຫດ','ບັນທຶກເວລາ']);
+      sheet.getRange(1,1,1,7).setBackground('#00d4aa').setFontColor('#000').setFontWeight('bold');
+    }
+    sheet.appendRow([data.date, data.type==='income'?'ລາຍຮັບ':'ລາຍຈ່າຍ',
+      data.desc, data.cat, data.amount, data.note||'', new Date().toLocaleString('lo-LA')]);
+    output.setContent(JSON.stringify({status:'ok'}));
+  } catch(err) {
+    output.setContent(JSON.stringify({status:'error',message:err.toString()}));
+  }
+  return output;
+}
+function doGet(e) {
+  return ContentService.createTextOutput(
+    JSON.stringify({status:'ok',message:'FinanceFlow Connected ✅'})
+  ).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+// ===== STATE =====
+let currentType = 'income';
+let historyFilter = 'all';
+let viewMonth = new Date().getMonth();
+let viewYear = new Date().getFullYear();
+let barChartInst, pieChartInst, trendChartInst;
+
+// ✅ FIX 2: ໃຊ້ safeStorage ແທນ localStorage ໂດຍກົງ
+let transactions = safeStorage.get('ff_tx_lo', []);
+let budgets      = safeStorage.get('ff_budget_lo', {});
+let goals        = safeStorage.get('ff_goals_lo', []);
+let sheetUrl     = safeStorage.getRaw('ff_sheet_url');
+let formConfig   = safeStorage.get('ff_form_config', null);
+
+// ===== INIT =====
+// ✅ FIX 3: ໃຊ້ window.onload ແທນ DOMContentLoaded — ລໍຖ້າ Chart.js ໂຫຼດຄົບ
+window.onload = function() {
+  const now = new Date();
+  document.getElementById('txDate').value = now.toISOString().split('T')[0];
+  document.getElementById('scriptCode2').textContent = APPS_SCRIPT_CODE_FIXED;
+  if (sheetUrl) document.getElementById('sheetUrl').value = sheetUrl;
+  if (formConfig) {
+    document.getElementById('formBaseUrl').value = formConfig.url || '';
+    document.getElementById('entryDate').value   = formConfig.date || '';
+    document.getElementById('entryType').value   = formConfig.type || '';
+    document.getElementById('entryDesc').value   = formConfig.desc || '';
+    document.getElementById('entryCat').value    = formConfig.cat  || '';
+    document.getElementById('entryAmount').value = formConfig.amount || '';
+    document.getElementById('entryNote').value   = formConfig.note || '';
+  }
+  updateCategorySelect();
+  updateMonthLabel();
+  updateSheetStatus();
+  renderAll();
+};
+
+// ===== TABS =====
+function switchTab(name, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  if (btn) btn.classList.add('active');
+  // ✅ FIX 4: delay chart render ໃຫ້ DOM visible ກ່ອນ (Safari bug)
+  setTimeout(renderAll, 50);
+}
+
+// ===== MONTH =====
+function updateMonthLabel() {
+  document.getElementById('monthLabel').textContent = `${LAO_MONTHS[viewMonth]} ${viewYear}`;
+}
+function changeMonth(dir) {
+  viewMonth += dir;
+  if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+  if (viewMonth < 0)  { viewMonth = 11; viewYear--; }
+  updateMonthLabel(); renderAll();
+}
+
+// ===== TYPE =====
+function setType(t) {
+  currentType = t;
+  document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector('.type-btn.' + t).classList.add('active');
+  updateCategorySelect();
+}
+function updateCategorySelect() {
+  const sel  = document.getElementById('txCategory');
+  const cats = currentType === 'income' ? CATS_INCOME : CATS_EXPENSE;
+  sel.innerHTML = '<option value="">-- ເລືອກໝວດໝູ່ --</option>' +
+    cats.map(c => `<option value="${c}">${EMOJI[c]||'•'} ${c}</option>`).join('');
+}
+
+// ===== FORM CONFIG =====
+function saveFormConfig() {
+  const url     = document.getElementById('formBaseUrl').value.trim();
+  const dateE   = document.getElementById('entryDate').value.trim();
+  const typeE   = document.getElementById('entryType').value.trim();
+  const descE   = document.getElementById('entryDesc').value.trim();
+  const catE    = document.getElementById('entryCat').value.trim();
+  const amountE = document.getElementById('entryAmount').value.trim();
+  const noteE   = document.getElementById('entryNote').value.trim();
+  if (!url) return toast('⚠️ ກະລຸນາໃສ່ Form URL', 'warn-t');
+  if (!dateE || !typeE || !descE || !catE || !amountE) return toast('⚠️ ກະລຸນາໃສ່ Entry IDs ໃຫ້ຄົບ', 'warn-t');
+  formConfig = { url, date: dateE, type: typeE, desc: descE, cat: catE, amount: amountE, note: noteE };
+  safeStorage.set('ff_form_config', formConfig);
+  updateSheetStatus();
+  toast('✅ ບັນທຶກ Form Config ສຳເລັດ', 'success');
+}
+
+async function sendViaForm(tx) {
+  if (!formConfig || !formConfig.url) return false;
+  try {
+    const params = new URLSearchParams();
+    params.append(formConfig.date,   tx.date);
+    params.append(formConfig.type,   tx.type === 'income' ? 'ລາຍຮັບ' : 'ລາຍຈ່າຍ');
+    params.append(formConfig.desc,   tx.desc);
+    params.append(formConfig.cat,    tx.cat);
+    params.append(formConfig.amount, tx.amount.toString());
+    params.append(formConfig.note,   tx.note || '');
+    await fetch(formConfig.url, { method:'POST', mode:'no-cors', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:params.toString() });
+    return true;
+  } catch(e) { console.error('Form send error:', e); return false; }
+}
+
+function saveSheetUrl() {
+  const url = document.getElementById('sheetUrl').value.trim();
+  if (!url) return toast('⚠️ ກະລຸນາໃສ່ URL', 'warn-t');
+  if (!url.includes('script.google.com')) return toast('❌ URL ບໍ່ຖືກຕ້ອງ', 'error-t');
+  sheetUrl = url;
+  safeStorage.setRaw('ff_sheet_url', url);
+  updateSheetStatus();
+  toast('✅ ບັນທຶກ URL ສຳເລັດ', 'success');
+}
+
+async function testConnection() {
+  if (!sheetUrl) return toast('⚠️ ກະລຸນາໃສ່ URL ກ່ອນ', 'warn-t');
+  const el = document.getElementById('connectionStatus');
+  el.textContent = '⏳ ກຳລັງທົດສອບ...'; el.style.color = 'var(--warn)';
+  try {
+    await fetch(sheetUrl, { method:'GET', mode:'no-cors' });
+    el.textContent = '✅ ເຊື່ອມຕໍ່ສຳເລັດ!'; el.style.color = 'var(--income)';
+  } catch(e) {
+    el.textContent = '❌ ບໍ່ສາມາດເຊື່ອມຕໍ່'; el.style.color = 'var(--expense)';
+  }
+}
+
+async function testFormConnection() {
+  if (!formConfig || !formConfig.url) return toast('⚠️ Save Form Config ກ່ອນ', 'warn-t');
+  const el = document.getElementById('formTestResult');
+  el.textContent = '⏳ ກຳລັງທົດສອບ...'; el.style.color = 'var(--warn)';
+  const testTx = { date: new Date().toISOString().split('T')[0], type:'income', desc:'TEST FinanceFlow', cat:'ອື່ນໆ', amount:0, note:'auto-test' };
+  const ok = await sendViaForm(testTx);
+  el.textContent = ok ? '✅ ສຳເລັດ! ກວດ Google Sheet' : '❌ ລົ້ມເຫຼວ — ກວດ URL ອີກຄັ້ງ';
+  el.style.color = ok ? 'var(--income)' : 'var(--expense)';
+}
+
+async function sendToSheet(tx) {
+  if (formConfig && formConfig.url) { if (await sendViaForm(tx)) return true; }
+  if (sheetUrl) {
+    try {
+      await fetch(sheetUrl, { method:'POST', mode:'no-cors', headers:{'Content-Type':'application/json'}, body:JSON.stringify({date:tx.date,type:tx.type,desc:tx.desc,cat:tx.cat,amount:tx.amount,note:tx.note||''}) });
+      return true;
+    } catch(e) { return false; }
+  }
+  return false;
+}
+
+function updateSheetStatus() {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  const isConnected = (formConfig && formConfig.url) || sheetUrl;
+  if (isConnected) {
+    dot.className = 'status-dot connected';
+    txt.textContent = formConfig?.url ? 'Form ເຊື່ອມແລ້ວ' : 'Script ເຊື່ອມແລ້ວ';
+  } else {
+    dot.className = 'status-dot';
+    txt.textContent = 'ບໍ່ໄດ້ເຊື່ອມຕໍ່';
+  }
+  const total   = transactions.length;
+  const synced  = transactions.filter(t => t.synced).length;
+  const pending = total - synced;
+  const el = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  el('statTotal', total); el('statSynced', synced); el('statPending', pending);
+  const banner = document.getElementById('syncBanner');
+  if (banner) banner.classList.toggle('show', pending > 0 && isConnected);
+}
+
+function copyScript2() {
+  // ✅ FIX 5: iOS clipboard fallback
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(APPS_SCRIPT_CODE_FIXED)
+      .then(() => toast('📋 ຄັດລອກສຳເລັດ', 'success'))
+      .catch(() => fallbackCopy());
+  } else { fallbackCopy(); }
+}
+function fallbackCopy() {
+  const ta = document.createElement('textarea');
+  ta.value = APPS_SCRIPT_CODE_FIXED;
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(ta);
+  ta.focus(); ta.select();
+  try { document.execCommand('copy'); toast('📋 ຄັດລອກສຳເລັດ', 'success'); }
+  catch { toast('❌ ຄັດລອກບໍ່ສຳເລັດ — ກົດ copy ດ້ວຍຕົນເອງ', 'error-t'); }
+  document.body.removeChild(ta);
+}
+
+// ===== ADD TRANSACTION =====
+async function addTransaction() {
+  const amount = getAmountValue();
+  const desc   = document.getElementById('txDesc').value.trim();
+  const cat    = document.getElementById('txCategory').value;
+  const date   = document.getElementById('txDate').value;
+  const note   = document.getElementById('txNote').value.trim();
+  if (!amount || amount <= 0) return toast('⚠️ ກະລຸນາໃສ່ຈຳນວນເງິນ', 'warn-t');
+  if (!desc)  return toast('⚠️ ກະລຸນາໃສ່ລາຍລະອຽດ', 'warn-t');
+  if (!cat)   return toast('⚠️ ກະລຸນາເລືອກໝວດໝູ່', 'warn-t');
+  if (!date)  return toast('⚠️ ກະລຸນາເລືອກວັນທີ', 'warn-t');
+
+  const btn     = document.getElementById('saveBtn');
+  const spinner = document.getElementById('saveSpinner');
+  const btnText = document.getElementById('saveBtnText');
+  btn.disabled = true; spinner.style.display = 'block'; btnText.textContent = 'ກຳລັງບັນທຶກ...';
+
+  const tx = { id: Date.now(), type: currentType, amount, desc, cat, date, note, synced: false };
+  const isConnected = (formConfig && formConfig.url) || sheetUrl;
+  if (isConnected) { tx.synced = await sendToSheet(tx); }
+
+  transactions.unshift(tx);
+  safeStorage.set('ff_tx_lo', transactions);
+
+  document.getElementById('txAmount').value = '';
+  document.getElementById('txDesc').value   = '';
+  document.getElementById('txNote').value   = '';
+  document.getElementById('txCategory').selectedIndex = 0;
+
+  btn.disabled = false; spinner.style.display = 'none'; btnText.textContent = '✅ ບັນທຶກລາຍການ';
+  updateSheetStatus(); renderAll();
+  if (isConnected && tx.synced)  toast('✅ ບັນທຶກ & ສົ່ງ Google Sheet ສຳເລັດ!', 'success');
+  else if (isConnected)          toast('⚠️ ບັນທຶກແລ້ວ — Sheet sync error', 'warn-t');
+  else                           toast('✅ ບັນທຶກລາຍການສຳເລັດ', 'success');
+}
+
+function deleteTransaction(id) {
+  if (!confirm('ລົບລາຍການນີ້?')) return;
+  transactions = transactions.filter(t => t.id !== id);
+  safeStorage.set('ff_tx_lo', transactions);
+  updateSheetStatus(); renderAll();
+  toast('🗑️ ລົບລາຍການແລ້ວ', 'warn-t');
+}
+
+function setFilter(f, el) {
+  historyFilter = f;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  renderHistory();
+}
+
+// ===== HELPERS =====
+function getMonthTx(m, y) {
+  return transactions.filter(t => { const d = new Date(t.date); return d.getMonth() === m && d.getFullYear() === y; });
+}
+
+// ✅ ສະແດງຕົວເລກແບບ 1,000 / 10,000 / 100,000
+function fmt(n) {
+  if (n === undefined || n === null || isNaN(n)) return '₭0';
+  return '₭' + Number(n).toLocaleString('en-US');
+}
+
+// ✅ Format input ຕອນພິມ — ໃສ່ຈຸດອັດຕະໂນມັດ
+function formatAmountInput(el) {
+  // ດຶງສະເພາະຕົວເລກ (ລຶບທຸກຢ່າງທີ່ບໍ່ແມ່ນເລກ)
+  const raw = el.value.replace(/[^0-9]/g, '');
+  if (!raw) { el.value = ''; return; }
+  // ໃສ່ comma ທຸກ 3 ຕຳແໜ່ງ
+  el.value = Number(raw).toLocaleString('en-US');
+}
+
+// ✅ ດຶງຄ່າຕົວເລກຈາກ field ທີ່ມີ comma
+function getAmountValue() {
+  const raw = document.getElementById('txAmount').value.replace(/,/g, '');
+  return parseFloat(raw) || 0;
+}
+function fmtDate(ds) {
+  const d = new Date(ds);
+  return `${d.getDate()} ${LAO_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+// ===== RENDER =====
+function renderAll() {
+  renderDashboard(); renderHistory(); renderBudget(); renderGoals(); renderReport(); updateSheetStatus();
+}
+
+function renderDashboard() {
+  const txs     = getMonthTx(viewMonth, viewYear);
+  const income  = txs.filter(t => t.type==='income').reduce((s,t) => s+t.amount, 0);
+  const expense = txs.filter(t => t.type==='expense').reduce((s,t) => s+t.amount, 0);
+  const balance = income - expense;
+  document.getElementById('sumBalance').textContent = fmt(balance);
+  document.getElementById('sumBalance').style.color = balance >= 0 ? 'var(--accent)' : 'var(--expense)';
+  document.getElementById('sumIncome').textContent  = fmt(income);
+  document.getElementById('sumExpense').textContent = fmt(expense);
+  const recent = txs.slice(0, 5);
+  document.getElementById('recentList').innerHTML = recent.length
+    ? recent.map(txHTML).join('')
+    : '<div class="empty"><div class="empty-icon">📭</div><p>ຍັງບໍ່ມີລາຍການໃນເດືອນນີ້</p></div>';
+  renderBarChart();
+  renderPieChart(txs);
+}
+
+function txHTML(t) {
+  const isConn  = (formConfig && formConfig.url) || sheetUrl;
+  const emoji   = EMOJI[t.cat] || (t.type==='income'?'💚':'❤️');
+  const syncMark = t.synced
+    ? '<div class="tx-synced">☁️ sync ແລ້ວ</div>'
+    : (isConn ? '<div class="tx-notsynced">⏳ ຍັງບໍ່ sync</div>' : '');
+  return `<div class="tx-item">
+    <div class="tx-icon ${t.type}">${emoji}</div>
+    <div class="tx-info">
+      <div class="tx-name">${t.desc}</div>
+      <div class="tx-meta">${t.cat} · ${fmtDate(t.date)}</div>
+      ${syncMark}
+    </div>
+    <div class="tx-amount ${t.type}">${t.type==='income'?'+':'-'}${fmt(t.amount)}</div>
+    <button class="tx-del" onclick="deleteTransaction(${t.id})">✕</button>
+  </div>`;
+}
+
+// ✅ FIX 6: ກວດ canvas ກ່ອນ render chart — ປ້ອງກັນ Safari crash ເມື່ອ canvas hidden
+function renderBarChart() {
+  const canvas = document.getElementById('barChart');
+  if (!canvas || !canvas.offsetParent) return;
+  const ctx = canvas.getContext('2d');
+  const labels=[], incArr=[], expArr=[];
+  for (let i=6; i>=0; i--) {
+    const d = new Date(); d.setDate(d.getDate()-i);
+    const ds = d.toISOString().split('T')[0];
+    labels.push(`${d.getDate()} ${LAO_MONTHS[d.getMonth()].substring(0,3)}`);
+    const dt = transactions.filter(t => t.date===ds);
+    incArr.push(dt.filter(t => t.type==='income').reduce((s,t)=>s+t.amount,0));
+    expArr.push(dt.filter(t => t.type==='expense').reduce((s,t)=>s+t.amount,0));
+  }
+  if (barChartInst) barChartInst.destroy();
+  barChartInst = new Chart(ctx, {
+    type:'bar',
+    data:{ labels, datasets:[
+      {label:'ລາຍຮັບ', data:incArr, backgroundColor:'rgba(34,197,94,0.7)', borderRadius:6},
+      {label:'ລາຍຈ່າຍ', data:expArr, backgroundColor:'rgba(244,63,94,0.7)', borderRadius:6}
+    ]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#94a3b8'}}},
+      scales:{
+        x:{ticks:{color:'#64748b',font:{size:10}},grid:{color:'rgba(255,255,255,0.04)'}},
+        y:{ticks:{color:'#64748b',callback:v=>fmt(v)},grid:{color:'rgba(255,255,255,0.04)'}}
+      }
+    }
+  });
+}
+
+function renderPieChart(txs) {
+  const canvas = document.getElementById('pieChart');
+  if (!canvas || !canvas.offsetParent) return;
+  const ctx = canvas.getContext('2d');
+  const catMap = {};
+  txs.filter(t => t.type==='expense').forEach(t => { catMap[t.cat] = (catMap[t.cat]||0) + t.amount; });
+  const labels = Object.keys(catMap), data = labels.map(l => catMap[l]);
+  const colors = ['#00d4aa','#6366f1','#f43f5e','#f59e0b','#22c55e','#ec4899','#8b5cf6','#06b6d4','#84cc16'];
+  if (pieChartInst) pieChartInst.destroy();
+  if (!labels.length) return;
+  pieChartInst = new Chart(ctx, {
+    type:'doughnut',
+    data:{labels, datasets:[{data, backgroundColor:colors, borderWidth:2, borderColor:'#0a0e1a'}]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'right',labels:{color:'#94a3b8',font:{size:11},boxWidth:14,padding:10}}} }
+  });
+}
+
+function renderHistory() {
+  const q = (document.getElementById('searchInput')?.value||'').toLowerCase();
+  let txs = [...transactions];
+  if (historyFilter==='income')  txs = txs.filter(t => t.type==='income');
+  else if (historyFilter==='expense') txs = txs.filter(t => t.type==='expense');
+  else if (historyFilter==='pending') txs = txs.filter(t => !t.synced);
+  if (q) txs = txs.filter(t => t.desc.toLowerCase().includes(q)||t.cat.toLowerCase().includes(q));
+  const hl = document.getElementById('historyList');
+  if (!txs.length) { hl.innerHTML='<div class="empty"><div class="empty-icon">🔍</div><p>ບໍ່ພົບລາຍການ</p></div>'; return; }
+  const groups = {};
+  txs.forEach(t => { if (!groups[t.date]) groups[t.date]=[]; groups[t.date].push(t); });
+  let html = '';
+  Object.keys(groups).sort((a,b) => b.localeCompare(a)).forEach(date => {
+    html += `<div class="section-title">${fmtDate(date)}</div>`;
+    groups[date].forEach(t => html += txHTML(t));
+  });
+  hl.innerHTML = html;
+}
+
+function openBudgetModal() {
+  document.getElementById('budgetCategory').innerHTML = CATS_EXPENSE.map(c=>`<option value="${c}">${EMOJI[c]||'•'} ${c}</option>`).join('');
+  document.getElementById('budgetAmount').value = '';
+  document.getElementById('budgetModal').classList.add('open');
+}
+function closeBudgetModal(e) { if (e.target===document.getElementById('budgetModal')) document.getElementById('budgetModal').classList.remove('open'); }
+function saveBudget() {
+  const cat = document.getElementById('budgetCategory').value;
+  const amt = parseFloat(document.getElementById('budgetAmount').value);
+  if (!amt||amt<=0) return toast('⚠️ ກະລຸນາໃສ່ງົບປະມານ','warn-t');
+  budgets[cat] = amt;
+  safeStorage.set('ff_budget_lo', budgets);
+  document.getElementById('budgetModal').classList.remove('open');
+  renderAll(); toast('✅ ບັນທຶກງົບປະມານແລ້ວ','success');
+}
+
+function renderBudget() {
+  const txs = getMonthTx(viewMonth,viewYear).filter(t => t.type==='expense');
+  const catSpend = {};
+  txs.forEach(t => { catSpend[t.cat] = (catSpend[t.cat]||0)+t.amount; });
+  let totalBudget = 0;
+  const cats = Object.keys(budgets);
+  const bl = document.getElementById('budgetList');
+  if (!cats.length) { bl.innerHTML='<div class="empty" style="padding:1rem"><p>ຍັງບໍ່ໄດ້ຕັ້ງງົບ</p></div>'; }
+  else {
+    bl.innerHTML = cats.map(cat => {
+      const budget=budgets[cat], spent=catSpend[cat]||0;
+      totalBudget += budget;
+      const pct = Math.min(100,(spent/budget)*100);
+      const cls = pct>=100?'over':pct>=80?'warn':'ok';
+      return `<div class="budget-item">
+        <div class="budget-header"><span class="budget-name">${EMOJI[cat]||'•'} ${cat}</span><span class="budget-amounts">${fmt(spent)} / ${fmt(budget)}</span></div>
+        <div class="progress-bar"><div class="progress-fill ${cls}" style="width:${pct}%"></div></div>
+        <div class="budget-pct">${pct.toFixed(0)}% ${pct>=100?'⚠️ ເກີນງົບ!':''}</div>
+      </div>`;
+    }).join('');
+  }
+  document.getElementById('budgetTotal').textContent = fmt(totalBudget);
+  const usedAll = Object.values(catSpend).reduce((s,v)=>s+v,0);
+  document.getElementById('budgetUsed').textContent = fmt(usedAll);
+  document.getElementById('budgetLeft').textContent = fmt(totalBudget-usedAll);
+}
+
+function addGoal() {
+  const name    = document.getElementById('goalName').value.trim();
+  const target  = parseFloat(document.getElementById('goalTarget').value);
+  const current = parseFloat(document.getElementById('goalCurrent').value)||0;
+  if (!name)          return toast('⚠️ ກະລຸນາໃສ່ຊື່ເປົ້າໝາຍ','warn-t');
+  if (!target||target<=0) return toast('⚠️ ກະລຸນາໃສ່ເງິນເປົ້າໝາຍ','warn-t');
+  goals.push({id:Date.now(),name,target,current});
+  safeStorage.set('ff_goals_lo',goals);
+  document.getElementById('goalName').value='';
+  document.getElementById('goalTarget').value='';
+  document.getElementById('goalCurrent').value='';
+  renderGoals(); toast('💰 ເພີ່ມເປົ້າໝາຍແລ້ວ','success');
+}
+function deleteGoal(id) {
+  goals = goals.filter(g => g.id!==id);
+  safeStorage.set('ff_goals_lo',goals);
+  renderGoals();
+}
+function renderGoals() {
+  const gl = document.getElementById('goalList');
+  if (!goals.length) { gl.innerHTML='<div class="empty"><div class="empty-icon">🎯</div><p>ຍັງບໍ່ມີເປົ້າໝາຍ</p></div>'; return; }
+  gl.innerHTML = goals.map(g => {
+    const pct = Math.min(100,(g.current/g.target)*100);
+    const left = g.target-g.current;
+    const cls  = pct>=100?'over':pct>=70?'warn':'ok';
+    return `<div class="goal-card">
+      <div class="goal-header"><div class="goal-name">🎯 ${g.name}</div><button class="goal-del" onclick="deleteGoal(${g.id})">✕</button></div>
+      <div class="goal-target"><span>ອອມແລ້ວ</span><span>ເປົ້າ: ${fmt(g.target)}</span></div>
+      <div class="goal-current">${fmt(g.current)}</div>
+      <div class="progress-bar" style="margin:0.5rem 0 0.3rem"><div class="progress-fill ${cls}" style="width:${pct}%"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted)">
+        <span>${pct.toFixed(0)}%</span><span>${pct>=100?'🎉 ເຖິງເປົ້າແລ້ວ!':'ຍັງຂາດ '+fmt(left)}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderReport() {
+  const now     = new Date();
+  const txs     = getMonthTx(now.getMonth(),now.getFullYear());
+  const income  = txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const expense = txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const balance = income - expense;
+  const savingRate = income>0?((balance/income)*100).toFixed(1):0;
+  document.getElementById('reportStats').innerHTML=`
+    <div class="stat-row"><span class="stat-label">ລາຍຮັບລວມ</span><span class="stat-val" style="color:var(--income)">${fmt(income)}</span></div>
+    <div class="stat-row"><span class="stat-label">ລາຍຈ່າຍລວມ</span><span class="stat-val" style="color:var(--expense)">${fmt(expense)}</span></div>
+    <div class="stat-row"><span class="stat-label">ເງິນຄົງເຫຼືອ</span><span class="stat-val" style="color:var(--accent)">${fmt(balance)}</span></div>
+    <div class="stat-row"><span class="stat-label">ອັດຕາການອອມ</span><span class="stat-val">${savingRate}%</span></div>
+    <div class="stat-row"><span class="stat-label">ຈຳນວນລາຍການ</span><span class="stat-val">${txs.length} ລາຍການ</span></div>`;
+  const catMap = {};
+  txs.filter(t=>t.type==='expense').forEach(t=>{ catMap[t.cat]=(catMap[t.cat]||0)+t.amount; });
+  const sorted = Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
+  document.getElementById('reportByCategory').innerHTML = sorted.length
+    ? sorted.map(([cat,amt])=>`<div class="stat-row"><span class="stat-label">${EMOJI[cat]||'•'} ${cat}</span><span class="stat-val" style="color:var(--expense)">${fmt(amt)}</span></div>`).join('')
+    : '<div class="empty"><p>ບໍ່ມີລາຍຈ່າຍ</p></div>';
+  renderTrendChart();
+}
+
+function renderTrendChart() {
+  const canvas = document.getElementById('trendChart');
+  if (!canvas || !canvas.offsetParent) return;
+  const ctx = canvas.getContext('2d');
+  const now = new Date();
+  const labels=[], incArr=[], expArr=[];
+  for (let i=5; i>=0; i--) {
+    const d = new Date(now.getFullYear(),now.getMonth()-i,1);
+    labels.push(`${LAO_MONTHS[d.getMonth()].substring(0,3)} ${d.getFullYear().toString().substring(2)}`);
+    const txs = getMonthTx(d.getMonth(),d.getFullYear());
+    incArr.push(txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0));
+    expArr.push(txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0));
+  }
+  if (trendChartInst) trendChartInst.destroy();
+  trendChartInst = new Chart(ctx,{
+    type:'line',
+    data:{labels,datasets:[
+      {label:'ລາຍຮັບ',data:incArr,borderColor:'#22c55e',backgroundColor:'rgba(34,197,94,0.1)',tension:0.4,fill:true,pointRadius:4},
+      {label:'ລາຍຈ່າຍ',data:expArr,borderColor:'#f43f5e',backgroundColor:'rgba(244,63,94,0.1)',tension:0.4,fill:true,pointRadius:4}
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#94a3b8'}}},
+      scales:{
+        x:{ticks:{color:'#64748b'},grid:{color:'rgba(255,255,255,0.04)'}},
+        y:{ticks:{color:'#64748b',callback:v=>fmt(v)},grid:{color:'rgba(255,255,255,0.04)'}}
+      }
+    }
+  });
+}
+
+async function retrySyncPending() {
+  const isConn = (formConfig && formConfig.url) || sheetUrl;
+  if (!isConn) return toast('⚠️ ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ Google Sheet','warn-t');
+  const pending = transactions.filter(t => !t.synced);
+  if (!pending.length) return toast('✅ ທຸກລາຍການ sync ແລ້ວ','success');
+  toast(`⏳ ກຳລັງ sync ${pending.length} ລາຍການ...`,'warn-t');
+  let ok = 0;
+  for (const tx of pending) { if (await sendToSheet(tx)) { tx.synced=true; ok++; } }
+  safeStorage.set('ff_tx_lo',transactions);
+  updateSheetStatus(); renderAll();
+  toast(`✅ Sync ${ok}/${pending.length} ລາຍການ`,'success');
+}
+
+async function syncAllToSheet() {
+  const isConn = (formConfig && formConfig.url) || sheetUrl;
+  if (!isConn) return toast('⚠️ ຕ້ອງຕັ້ງຄ່າກ່ອນ','warn-t');
+  if (!transactions.length) return toast('⚠️ ບໍ່ມີຂໍ້ມູນ','warn-t');
+  toast(`⏳ ກຳລັງ sync ${transactions.length} ລາຍການ...`,'warn-t');
+  let ok = 0;
+  for (const tx of transactions) { if (await sendToSheet(tx)) { tx.synced=true; ok++; } }
+  safeStorage.set('ff_tx_lo',transactions);
+  updateSheetStatus(); renderAll();
+  toast(`✅ Sync ສຳເລັດ ${ok} ລາຍການ`,'success');
+}
+
+function exportCSV() {
+  if (!transactions.length) return toast('⚠️ ບໍ່ມີຂໍ້ມູນ','warn-t');
+  const rows=[['ວັນທີ','ປະເພດ','ລາຍລະອຽດ','ໝວດໝູ່','ຈຳນວນ','ໝາຍເຫດ','Sync']];
+  transactions.forEach(t=>rows.push([t.date,t.type==='income'?'ລາຍຮັບ':'ລາຍຈ່າຍ',t.desc,t.cat,t.amount,t.note||'',t.synced?'ແລ້ວ':'ຍັງບໍ່']));
+  const csv = rows.map(r=>r.map(c=>`"${c}"`).join(',')).join('\n');
+  const blob = new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download = `FinanceFlow_${new Date().toISOString().split('T')[0]}.csv`; a.click();
+  toast('📥 ດາວໂຫລດສຳເລັດ','success');
+}
+
+function clearAll() {
+  if (!confirm('⚠️ ລ້າງຂໍ້ມູນທັງໝົດ? ບໍ່ສາມາດຄືນໄດ້')) return;
+  transactions=[]; budgets={}; goals=[];
+  safeStorage.set('ff_tx_lo',[]); safeStorage.set('ff_budget_lo',{}); safeStorage.set('ff_goals_lo',[]);
+  renderAll(); toast('🗑️ ລ້າງຂໍ້ມູນແລ້ວ','warn-t');
+}
+
+function toast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent=msg; t.className='toast '+type+' show';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=>t.classList.remove('show'), 2800);
+}
+</script>
+</body>
+</html>
